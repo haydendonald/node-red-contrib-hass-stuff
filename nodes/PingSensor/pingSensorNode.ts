@@ -18,9 +18,7 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
         if (!config.timeout || config.timeout <= 0) { self.error("Timeout must be a positive number"); hasValidationError = true; }
         if (hasValidationError) { return; }
 
-        let lastPingChange: Date | undefined; //When was the last time the ping state changed
-        let lastState: boolean | undefined; //Was it connected last time we pinged it
-        let currentState: boolean | undefined; //The current state of the device
+        let offlineSince: Date | undefined | "onlineState" | "offlineState"; //When did we see the device go offline
         let interval: NodeJS.Timeout;
 
         //Try to ping the device to see if it is connected
@@ -42,31 +40,39 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
 
             //Attempt to ping the device
             attemptPing = async () => {
-                const now = new Date();
-
                 //Try to ping the device
                 const res = await ping.promise.probe(config.ipAddress, {
                     timeout: Math.ceil(config.interval / 1000),
                     min_reply: 1,
                 });
 
-                //If the state changed, update
-                if (res.alive != lastState) {
-                    lastPingChange = now;
-                    lastState = res.alive;
+                //If online then set it online and clear the offlineSince timestamp
+                if (res.alive) {
+                    if (offlineSince !== "onlineState") {
+                        console.log("ONLINE");
+                        setState("Online", {
+                            host: config.ipAddress
+                        });
+                        offlineSince = "onlineState";
+                    }
                 }
+                //If it's offline
+                else {
+                    //Store the time it went offline for the first time
+                    if (offlineSince === undefined || offlineSince === "onlineState") { offlineSince = new Date(); }
 
-                //If the time in the current state exceeds the timeout, consider it changed
-                if (currentState != lastState && lastPingChange && (now.getTime() - lastPingChange.getTime()) >= config.timeout) {
-                    currentState = lastState;
-
-                    //Update the sensor state with the latest ping result
-                    setState(currentState, {
-                        host: config.ipAddress
-                    });
+                    //If it's been offline for longer than the timeout change the state to offline
+                    if (offlineSince !== "offlineState" && new Date().getTime() - offlineSince.getTime() >= config.timeout) {
+                        console.log("OFFLINE")
+                        setState("Offline", {
+                            host: config.ipAddress
+                        });
+                        offlineSince = "offlineState";
+                    }
                 }
 
                 //Reschedule the next ping attempt
+                clearInterval(interval);
                 interval = setTimeout(attemptPing, config.interval);
             }
 
