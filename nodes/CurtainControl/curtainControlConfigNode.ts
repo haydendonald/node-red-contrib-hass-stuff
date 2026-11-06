@@ -103,7 +103,6 @@ export = function CurtainControlConfigNode(RED: NodeRED.NodeAPI) {
             if (config == "") { return false; }
 
             const luminance = luminanceState?.state ? parseFloat(luminanceState.state) : null;
-            if (!luminance) { return false; }
             const hourOfDay = new Date().getHours();
 
             //Get the operator between luminance and time
@@ -121,13 +120,14 @@ export = function CurtainControlConfigNode(RED: NodeRED.NodeAPI) {
             const luminanceConfig = isAnd ? config.split(" and ")[0] : config.split(" or ")[0];
             const timeConfig = isAnd ? config.split(" and ")[1] : config.split(" or ")[1];
 
-            const checkConditions = (value: number, config: string): boolean => {
+            const checkConditions = (value: number | null, config: string): boolean => {
+                //If it's disabled
+                if (value === null) { return config.includes("[disabled]"); }
+
                 const ranges = config.split(",");
                 for (const range of ranges) {
-                    //Disabled
-                    if (range === "[disabled]") { return true; }
                     //More than
-                    else if (range.startsWith("<")) {
+                    if (range.startsWith("<")) {
                         if (value < parseFloat(range.substring(1))) { return true; }
                     }
                     //Less than
@@ -154,7 +154,7 @@ export = function CurtainControlConfigNode(RED: NodeRED.NodeAPI) {
         }
 
         function handle() {
-                let position = wantedPositionState;
+            let position = wantedPositionState;
 
             //Don't do anything if we are disabled
             if (enabledState == "on") {
