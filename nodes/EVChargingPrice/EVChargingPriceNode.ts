@@ -68,7 +68,8 @@ export = function EVChargingPriceNode(RED: NodeRED.NodeAPI) {
             //Add our sensor to track the cost
             setPrice = connectionsConfigNode.addHASSSensor({
                 friendlyName: `${self.name} - Price`,
-                id: getEntityId("sensor", `${self.name}_price`),
+                type: "sensor",
+                id: `${self.name}_price`,
                 defaultState: 0.0,
                 creationCallback: (state) => {
                     priceState = state;

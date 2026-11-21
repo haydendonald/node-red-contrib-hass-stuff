@@ -460,6 +460,7 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
 
         self.addHASSSensor = function (options: {
             friendlyName: string,
+            type: string,
             id?: string,
             defaultState?: any,
             defaultAttributes?: any,
@@ -467,7 +468,7 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
             creationCallback?: (state: any, response: NodeRED.NodeMessage) => void,
             changedCallback?: (state: any, response: NodeRED.NodeMessage) => void
         }) {
-            const entityId = options.id ?? getEntityId("number", options.friendlyName);
+            const entityId = options.id ? getEntityId(options.type, options.id) : getEntityId(options.type, options.friendlyName);
             const getState = (state: any) => {
                 if (state === undefined || state == "unknown") { state = options.defaultState; }
                 if (state === undefined) { state = "unknown"; }

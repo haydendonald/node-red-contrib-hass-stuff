@@ -34,7 +34,8 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
             //Add our sensor to track if the device is found
             const setState = connectionsConfigNode.addHASSSensor({
                 friendlyName: `${self.name} - Connected`,
-                id: getEntityId("sensor", `${self.name}_connected`),
+                type: "sensor",
+                id: `${self.name}_connected`,
                 defaultState: false
             });
 
