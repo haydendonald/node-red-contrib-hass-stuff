@@ -17,6 +17,8 @@ export = function BinarySensorConfigNode(RED: NodeRED.NodeAPI) {
         
         let sentOnState: boolean = false;
 
+        let setDetectedState: (state: any) => void;
+
         RED.nodes.createNode(this, config);
         assignBaseConfigNode(this);
 
@@ -63,6 +65,14 @@ export = function BinarySensorConfigNode(RED: NodeRED.NodeAPI) {
                 changedCallback: (state: any, serviceData: any) => {
                     enabledState = state;
                 }
+            });
+
+            //Add a binary sensor to show when we are detected
+            setDetectedState = connectionsConfigNode.addHASSSensor({
+                friendlyName: `${self.name} - Detected`,
+                type: "binary_sensor",
+                id: `${self.name}_detected`,
+                defaultState: config.enabledByDefault ? "on" : "off"
             });
         }
 
@@ -128,11 +138,13 @@ export = function BinarySensorConfigNode(RED: NodeRED.NodeAPI) {
 
         function sendDetectedMsg(msg: any) {
             sentOnState = true;
+            setDetectedState("on");
             self.sendMsg([msg]);
         }
 
         function sendNotDetectedMsg(msg: any) {
             sentOnState = false;
+            setDetectedState("off");
             self.sendMsg([undefined, msg]);
         }
     }
