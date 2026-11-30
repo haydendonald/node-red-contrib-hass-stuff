@@ -34,7 +34,8 @@
       "BinarySensorNode": "dist/BinarySensor/binarySensorNode.js",
       "CurtainControlConfigNode": "dist/CurtainControl/curtainControlConfigNode.js",
       "CurtainControlNode": "dist/CurtainControl/curtainControlNode.js",
-      "PingSensorNode": "dist/PingSensor/pingSensorNode.js"
+      "PingSensorNode": "dist/PingSensor/pingSensorNode.js",
+      "BoostMobileDataLeftNode": "dist/BoostMobileDataLeft/BoostMobileDataLeftNode.js"
     }
   },
   "publishConfig": {

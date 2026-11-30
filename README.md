@@ -622,4 +622,21 @@ This just estimates the value, useful for if you don't have the ability to monit
 
 A basic node that pings an ip address, will add an entity for if that device is seen or not
 
+## Boost Mobile Data Left
+
+A node that tracks how much data is left on a Boost Mobile prepaid plan, and how much of this month's allowance you have used.
+It works by using the shortcuts app on ios to send a text message to 125 100 to get the current usage.
+
+Add the following to your iOS shortcuts
+
+**Shortcut 1**
+
+<img src="./img/boostMobileDataLeft/shortcut1.png" alt="iOS Shortcut that texts 125 100 to request the current data balance" width="300">
+
+**Shortcut 2**
+
+<img src="./img/boostMobileDataLeft/shortcut2.png" alt="iOS Shortcut that fires the reply into Home Assistant" width="300">
+
+The title and event name must be `boost_mobile_data_usage_event`, also add 125 100 as a contact, I found this to be more reliable
+
 // MIMO //

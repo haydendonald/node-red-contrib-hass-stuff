@@ -1,0 +1,103 @@
+<script type="text/javascript" id="node-boost-mobile-data-left-node">
+    RED.nodes.registerType("boost-mobile-data-left-node", {
+        category: "HASS Stuff",
+        color: "#ffcc00",
+        inputs: 0,
+        outputs: 0,
+        icon: "debug.svg",
+        paletteLabel: "Boost Mobile Data Left",
+        defaults: {
+            name: { value: "", required: true },
+            connectionsConfigNode: { value: '', type: "connections-config-node", required: true },
+            startDay: { value: 0, required: true, validate: RED.validators.number() },
+            notificationId: { value: "", required: true },
+            shortcutsEvent: { value: "boost_mobile_data_usage_event", required: true }
+        },
+        label: function () {
+            return this.name || "Boost Mobile Data Left"
+        }
+    });
+</script>
+
+<script type="text/html" data-template-name="boost-mobile-data-left-node">
+    <div class="form-row">
+        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+        <input type="text" id="node-input-name" placeholder="Name">
+    </div>
+    <div class="form-row">
+        <label for="node-input-connectionsConfigNode">Config</label>
+        <input type="text" id="node-input-connectionsConfigNode" />
+    </div>
+    <div class="form-row">
+        <p>The start day of the billing cycle (0 for the first day of the month). Will reset on this day each month</p>
+        <label for="node-input-startDay">Start Day</label>
+        <input type="number" step="1" id="node-input-startDay" />
+    </div>
+    <div class="form-row">
+        <p>The ID of the notification entity in Home Assistant. Empty to disable notifications</p>
+        <label for="node-input-notificationId">Notification ID</label>
+        <input type="text" id="node-input-notificationId" />
+    </div>
+    <div class="form-row">
+        <p>The event name used by the Shortcuts app to report data usage</p>
+        <label for="node-input-shortcutsEvent">Shortcuts Event</label>
+        <input type="text" id="node-input-shortcutsEvent" />
+    </div>
+</script>
+
+<script type="text/html" data-help-name="boost-mobile-data-left-node">
+    <p>Tracks how much data is left on a Boost Mobile prepaid plan, and how much of this month's allowance you have used.</p>
+
+    <h3>How it works</h3>
+    <p>
+        An iOS Shortcut sends a text message to 125 100 to get the current balances, then fires the configured event
+        into Home Assistant with the reply. The node requests a reading when it starts and every 6 hours after that.
+        You can also press the <code>Request Data Usage</code> button at any time.
+    </p>
+    <p>
+        Each data balance in the reply is read along with its expiry date. Expired balances are ignored, and text
+        balances are skipped.
+    </p>
+
+    <h3>Monthly allowance</h3>
+    <p>
+        The allowance is worked out when each billing period starts: the data remaining on each balance divided by the
+        months left until it expires, added together. For example, 499GB expiring in 12 months gives about 41.6GB per
+        month. The allowance is then fixed for the rest of the period, so it doesn't shrink as you use data.
+    </p>
+    <p>
+        A new period starts on the configured <b>start day</b> (clamped to the last day of shorter months). Topping up
+        mid-period also starts a fresh baseline.
+    </p>
+
+    <h3>Configuration</h3>
+    <dl class="message-properties">
+        <dt>Connections <span class="property-type">config node</span></dt>
+        <dd>The Home Assistant connection to use.</dd>
+        <dt>Start day <span class="property-type">1-31</span></dt>
+        <dd>The day of the month your billing period starts.</dd>
+        <dt>Shortcuts event <span class="property-type">string</span></dt>
+        <dd>The event type the iOS Shortcut fires with the Boost reply. Also used as the notification tag.</dd>
+        <dt>Notification target <span class="property-type">entity</span></dt>
+        <dd>The companion app notify target that receives requests and alerts.</dd>
+    </dl>
+
+    <h3>Entities created</h3>
+    <ul>
+        <li><b>Request Data Usage</b> and <b>Reset</b> (buttons)</li>
+        <li><b>Left Data Total</b>: total GB left across all balances</li>
+        <li><b>Used Data This Month</b>: GB used since the period started</li>
+        <li><b>Left Data This Month</b>: GB of this period's allowance remaining</li>
+        <li>
+            <b>Start Data This Month</b>, <b>Allowance This Month</b>, <b>Period Start</b> and
+            <b>Last Notified Level</b>: remembered state, so nothing is lost on restart
+        </li>
+    </ul>
+    <p>Pressing <b>Reset</b> clears all of these and takes a new baseline on the next reading.</p>
+
+    <h3>Notifications</h3>
+    <p>
+        You get a notification when usage first passes 50%, 80% and 100% of the monthly allowance. Each level is sent
+        once per period.
+    </p>
+</script>
