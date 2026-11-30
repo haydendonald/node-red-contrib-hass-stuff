@@ -78,6 +78,7 @@ export interface ConnectionsConfigNode extends BaseConfigNode {
      * @param options.defaultState The default state of the button. Default is "unknown"
      * @param options.forceDefaultStateOnCreation Whether to force the default state on creation
      * @param options.creationCallback The callback for when a response comes back in
+     * @returns A function when called will press the button
      */
     addHASSButton: (options: {
         friendlyName: string,
@@ -86,7 +87,7 @@ export interface ConnectionsConfigNode extends BaseConfigNode {
         forceDefaultStateOnCreation?: boolean,
         creationCallback?: (state: any, response: NodeRED.NodeMessage) => void,
         pressedCallback?: (state: any, serviceData: any, response: NodeRED.NodeMessage) => void
-    }) => void;
+    }) => () => void;
 
 
     /**

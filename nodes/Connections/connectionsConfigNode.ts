@@ -262,7 +262,7 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
             forceDefaultStateOnCreation?: boolean,
             creationCallback?: (state: any, response: NodeRED.NodeMessage) => void,
             pressedCallback?: (state: any, serviceData: any, response: NodeRED.NodeMessage) => void
-        }) {
+        }): () => void {
             const entityId = options.id ?? getEntityId("button", options.friendlyName);
             const data = (state: any) => {
                 //If the state is not set, set it to the default state, otherwise "unknown"
@@ -308,6 +308,12 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
                         }, undefined, data(state));
                     }
                 }
+            }
+            
+            return () => {
+                self.sendHASSAPI("http", "post", "/api/services/button/press", undefined, undefined, {
+                    entity_id: entityId
+                });
             }
         }
 
