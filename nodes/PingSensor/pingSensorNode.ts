@@ -50,7 +50,6 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
                 //If online then set it online and clear the offlineSince timestamp
                 if (res.alive) {
                     if (offlineSince !== "onlineState") {
-                        console.log("ONLINE");
                         setState("Online", {
                             host: config.ipAddress
                         });
@@ -64,7 +63,6 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
 
                     //If it's been offline for longer than the timeout change the state to offline
                     if (offlineSince !== "offlineState" && new Date().getTime() - offlineSince.getTime() >= config.timeout) {
-                        console.log("OFFLINE")
                         setState("Offline", {
                             host: config.ipAddress
                         });
