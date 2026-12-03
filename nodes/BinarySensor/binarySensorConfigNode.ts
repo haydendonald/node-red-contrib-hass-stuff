@@ -72,7 +72,8 @@ export = function BinarySensorConfigNode(RED: NodeRED.NodeAPI) {
                 friendlyName: `${self.name} - Detected`,
                 type: "binary_sensor",
                 id: `${self.name}_detected`,
-                defaultState: config.enabledByDefault ? "on" : "off"
+                defaultState: "off",
+                forceDefaultStateOnCreation: config.setDefaultOnRedeploy
             });
         }
 
