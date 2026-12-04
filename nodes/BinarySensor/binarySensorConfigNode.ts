@@ -46,7 +46,7 @@ export = function BinarySensorConfigNode(RED: NodeRED.NodeAPI) {
             const setHASS = connectionsConfigNode.addHASSSensor({
                 friendlyName: `${self.name} - Detected`,
                 type: "binary_sensor",
-                id: getEntityId("input_boolean", `${self.name}_detected`),
+                id: `${self.name}_detected`,
                 defaultState: state ?? "off",
                 forceDefaultStateOnCreation: config.setDefaultOnRedeploy
             });
