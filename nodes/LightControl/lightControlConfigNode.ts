@@ -26,6 +26,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
         let adaptiveInterval: NodeJS.Timeout;
         let adaptiveEnabledState: string;
+        let adaptiveTransitionDoneAt: number;
 
         let setAdaptiveEnabledState: (state: "on" | "off" | "toggle") => void;
 
@@ -109,7 +110,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 },
                 changedCallback: (state: any, serviceData: any) => {
                     adaptiveEnabledState = state;
-                    runAdaptive(300, false, true);
+                    runAdaptive(300, false);
                 }
             });
 
@@ -168,7 +169,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
                     setAdaptiveEnabledState("on");
 
-                    runAdaptive(serviceData.transition || 1, true);
+                    runAdaptive(serviceData.transition || 1, true, true);
                 }
             });
 
@@ -352,6 +353,12 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
         const runAdaptive = (transitionSec: number, turnLightsOn: boolean, forceSend?: boolean) => {
             function run(transitionSec: number, turnLightsOn: boolean, forceSend?: boolean) {
+
+                //Don't do it if we are already running an adaptive transition
+                if (forceSend == false && adaptiveTransitionDoneAt && (Date.now() < adaptiveTransitionDoneAt)) {
+                    return;
+                }
+
                 let entitiesOn;
                 let entitiesOff;
 
@@ -397,6 +404,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
                 //Send it
                 activateScene(scene, transitionSec, turnLightsOn, entitiesOn, entitiesOff, forceSend);
+                adaptiveTransitionDoneAt = Date.now() + transitionSec * 1000;
             }
             run(transitionSec, turnLightsOn, forceSend);
 
