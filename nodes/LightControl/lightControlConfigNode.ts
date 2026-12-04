@@ -99,7 +99,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
         //When HASS is ready
         connectionsConfigNode.hassEventReadyCallbacks[this.id] = function (msg: NodeRED.NodeMessage) {
             //Add the adaptive mode enabled input boolean
-            setAdaptiveEnabledState = connectionsConfigNode.addHASSInputBoolean({
+            const setAdaptiveHASS = connectionsConfigNode.addHASSInputBoolean({
                 friendlyName: `${self.name} - Adaptive Enabled`,
                 id: getEntityId("input_boolean", `${self.name}_adaptiveEnabled`),
                 defaultState: "on",
@@ -113,6 +113,10 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 }
             });
 
+            setAdaptiveEnabledState = (state: "on" | "off" | "toggle") => {
+                adaptiveEnabledState = state;
+                setAdaptiveHASS(state);
+            };
 
             //Get what entities exist in the group and set our internal state
             connectionsConfigNode.getHASSEntityState(config.groupEntityId, (payload, data) => {
