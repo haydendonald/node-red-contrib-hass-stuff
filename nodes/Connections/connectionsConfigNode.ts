@@ -194,7 +194,7 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
             forceDefaultStateOnCreation?: boolean,
             creationCallback?: (state: any, response: NodeRED.NodeMessage) => void,
             changedCallback?: (state: any, serviceData: any, response: NodeRED.NodeMessage) => void
-        }) {
+        }): (state: "on" | "off" | "toggle") => void {
             let currentState: string = options.defaultState || "unknown";
 
             const entityId = options.id ? options.id : getEntityId("input_boolean", options.friendlyName);
@@ -252,6 +252,17 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
                         }, undefined, data(currentState));
                     }
                 }
+            }
+
+            return (state: "on" | "off" | "toggle") => {
+                let service;
+                if (state === "on") { service = "turn_on"; }
+                else if (state === "off") { service = "turn_off"; }
+                else if (state === "toggle") { service = "toggle"; }
+
+                self.sendHASSAPI("http", "post", `/api/services/input_boolean/${service}`, undefined, undefined, {
+                    entity_id: entityId
+                });
             }
         }
 

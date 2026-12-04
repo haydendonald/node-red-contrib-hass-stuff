@@ -69,7 +69,7 @@ export interface ConnectionsConfigNode extends BaseConfigNode {
         forceDefaultStateOnCreation?: boolean,
         creationCallback?: (state: any, response: NodeRED.NodeMessage) => void,
         changedCallback?: (state: any, serviceData: any, response: NodeRED.NodeMessage) => void
-    }) => void;
+    }) => (state: "on" | "off" | "toggle") => void;
 
     /**
      * Add a button entity to HASS
