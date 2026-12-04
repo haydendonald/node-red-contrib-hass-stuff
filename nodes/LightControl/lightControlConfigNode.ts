@@ -277,7 +277,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
             }
 
             //Don't send the same scene again
-            if (forceSend != true && scene.sceneName == lastSentScene) {
+            if (forceSend != true && scene.sceneName != "Adaptive" && scene.sceneName == lastSentScene) {
                 return;
             }
             lastSentScene = scene.sceneName;
