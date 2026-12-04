@@ -25,6 +25,9 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
         let entitiesOffDuringNight: string[] = [];
 
         let adaptiveInterval: NodeJS.Timeout;
+        let adaptiveEnabledState: string;
+
+        let setAdaptiveEnabledState: (state: "on" | "off" | "toggle") => void;
 
         let errored = false;
         if (!config.groupEntityId) { this.error("Group Entity ID is required"); errored = true; }
@@ -95,6 +98,21 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
         //When HASS is ready
         connectionsConfigNode.hassEventReadyCallbacks[this.id] = function (msg: NodeRED.NodeMessage) {
+            //Add the adaptive mode enabled input boolean
+            setAdaptiveEnabledState = connectionsConfigNode.addHASSInputBoolean({
+                friendlyName: `${self.name} - Adaptive Enabled`,
+                id: getEntityId("input_boolean", `${self.name}_adaptiveEnabled`),
+                defaultState: "on",
+                forceDefaultStateOnCreation: true,
+                creationCallback: (state: any, response: any) => {
+                    adaptiveEnabledState = state;
+                },
+                changedCallback: (state: any, serviceData: any) => {
+                    adaptiveEnabledState = state;
+                    runAdaptive(300, false, true);
+                }
+            });
+
 
             //Get what entities exist in the group and set our internal state
             connectionsConfigNode.getHASSEntityState(config.groupEntityId, (payload, data) => {
@@ -143,6 +161,8 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                     connectionsConfigNode.sendHASSAction("select.select_option", { entity_id: [getEntityId("select", `${self.name}_current_scene`)] }, {
                         option: "Adaptive"
                     });
+
+                    setAdaptiveEnabledState("on");
 
                     runAdaptive(serviceData.transition || 1, true);
                 }
@@ -383,7 +403,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 adaptiveInterval = setTimeout(runAdaptiveInterval, 60000);
 
                 //Check if we should actually run it
-                if (currentSceneState != "Adaptive") { return; }
+                if (currentSceneState != "Adaptive" || adaptiveEnabledState != "on") { return; }
 
                 //If the last time it was updated was less than 5 minutes ago don't run it
                 if (new Date(currentState.last_updated).getTime() + 300000 > new Date().getTime()) { return; }
