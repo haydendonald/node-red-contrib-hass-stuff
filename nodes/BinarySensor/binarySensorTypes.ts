@@ -19,5 +19,6 @@ export interface BinarySensorConfigNodeConfig extends NodeRED.NodeDef {
     turnOnAfterMs: string;
     enabledByDefault: boolean;
     setDefaultOnRedeploy: boolean;
+    sendOnRedeploy: boolean;
 }
 export interface BinarySensorConfigNode extends BaseConfigNode {}

@@ -11,7 +11,8 @@
             turnOffAfterMs: { value: "0", default: "0", required: true },
             turnOnAfterMs: { value: "0", default: "0", required: true },
             enabledByDefault: { value: true, default: true, required: true },
-            setDefaultOnRedeploy: { value: true, default: false, required: true }
+            setDefaultOnRedeploy: { value: true, default: false, required: true },
+            sendOnRedeploy: { value: true, default: false, required: true }
         },
         label: function () {
             return this.name || "Binary Sensor Config"
@@ -67,6 +68,11 @@
         <p>When NodeRed redeploys always set the default state above, if disabled will just retain the current state in Home Assistant</p>
         <label for="node-config-input-setDefaultOnRedeploy">Set Default On Redeploy</label>
         <input type="checkbox" id="node-config-input-setDefaultOnRedeploy" />
+    </div>
+    <div class="form-row">
+        <p>When NodeRed redeploys send the current state to the outputs</p>
+        <label for="node-config-input-sendOnRedeploy">Send On Redeploy</label>
+        <input type="checkbox" id="node-config-input-sendOnRedeploy" />
     </div>
 </script>
 
