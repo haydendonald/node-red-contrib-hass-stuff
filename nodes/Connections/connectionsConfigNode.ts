@@ -475,6 +475,52 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
             }
         }
 
+        self.addHASSLight = function (options: {
+            friendlyName: string,
+            id?: string,
+            defaultState?: string,
+            defaultAttributes?: any,
+            creationCallback?: (state: any, response: NodeRED.NodeMessage) => void,
+            changedCallback?: (service: "turn_on" | "turn_off" | "toggle", serviceData: any) => void
+        }) {
+            const entityId = options.id || getEntityId("light", options.friendlyName);
+            const data = (state: any, extraAttributes?: any) => {
+                //If the state is not set, set it to the default state, otherwise "unknown"
+                let setState = state;
+                if (setState === undefined || setState == "unknown") { setState = options.defaultState; }
+                if (setState === undefined) { setState = "unknown"; }
+
+                return {
+                    state: setState,
+                    attributes: {
+                        ...(extraAttributes ?? options.defaultAttributes ?? {}),
+                        friendly_name: options.friendlyName
+                    }
+                }
+            };
+
+            //Add the light to HASS
+            self.addHASSEntity(entityId, data(options.defaultState), options.creationCallback ? (response: any) => {
+                options.creationCallback!(response.payload.state, response);
+            } : undefined);
+
+            //Assign the changed callback if set
+            if (options.changedCallback) {
+                self.hassEventCallServiceCallbacks[entityId] = function (domain: string, service: string, serviceData: any) {
+                    if (domain == "light" && (service == "turn_on" || service == "turn_off" || service == "toggle")) {
+                        const entities = typeof serviceData?.entity_id == "string" ? [serviceData.entity_id] : serviceData?.entity_id;
+                        if (!entities || !entities.includes(entityId)) { return; }
+                        options.changedCallback?.(service, serviceData);
+                    }
+                }
+            }
+
+            //Return a function to set the state of the light
+            return (state: string, extraAttributes?: any) => {
+                self.sendHASSAPI("http", "post", "/api/states/" + entityId, undefined, undefined, data(state, extraAttributes));
+            }
+        }
+
         self.addHASSSensor = function (options: {
             friendlyName: string,
             type: string,

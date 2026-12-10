@@ -60,6 +60,9 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
         let setAdaptiveEnabledState: (state: "on" | "off" | "toggle") => void;
 
+        let setLightHASS: ((state: string, extraAttributes?: any) => void) | undefined;
+        let lightHASSState: string | undefined;
+
         let errored = false;
         if (lightEntities.length == 0) { this.error("Light Entity ID(s) is required"); errored = true; }
         if (!config.concentrateSettings) { this.error("Concentrate Settings is required"); errored = true; }
@@ -149,6 +152,21 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 setAdaptiveHASS(state);
             };
 
+            //Add a light to control all of our lights together
+            lightHASSState = undefined;
+            setLightHASS = connectionsConfigNode.addHASSLight({
+                friendlyName: `${self.name} - Lights`,
+                id: getEntityId("light", `${self.name}_lights`),
+                defaultState: currentState?.state,
+                defaultAttributes: getLightHASSAttributes(currentState?.state),
+                changedCallback: (service, serviceData) => {
+                    const transitionSec = serviceData?.transition || 1;
+                    if (service == "turn_on") { runLights(transitionSec, true); }
+                    else if (service == "turn_off") { turnOffLights(transitionSec); }
+                    else if (service == "toggle") { toggleLights(transitionSec); }
+                }
+            });
+
             //Get the state of each light / group, work out the individual lights and set our internal state
             lightEntities.forEach(entityId => {
                 connectionsConfigNode.getHASSEntityState(entityId, (payload, data) => {
@@ -225,18 +243,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 id: getEntityId("scene", `${self.name}_turn_off`),
                 creationCallback: (response) => { },
                 activatedCallback: (state: any, serviceData: any, response: NodeRED.NodeMessage) => {
-                    connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: lightEntities }, {
-                        transition: serviceData.transition || 1
-                    });
-                    lastSentScene = "off";
-
-                    //Send to the node output
-                    self.sendMsg({
-                        topic: "lightsOff",
-                        payload: {
-                            transitionSec: serviceData.transition || 1
-                        }
-                    });
+                    turnOffLights(serviceData.transition || 1);
                 }
             });
 
@@ -246,24 +253,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 id: getEntityId("scene", `${self.name}_toggle`),
                 creationCallback: (response) => { },
                 activatedCallback: (state: any, serviceData: any, response: NodeRED.NodeMessage) => {
-                    if (currentState.state == "off") {
-                        runLights(serviceData.transition || 1, true);
-                    }
-                    else {
-                        connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: lightEntities }, {
-                            transition: serviceData.transition || 1
-                        });
-
-                        lastSentScene = "off";
-
-                        //Send to the node output
-                        self.sendMsg({
-                            topic: "lightsOff",
-                            payload: {
-                                transitionSec: serviceData.transition || 1
-                            }
-                        });
-                    }
+                    toggleLights(serviceData.transition || 1);
                 }
             });
 
@@ -291,6 +281,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
             if (lightEntities.includes(entityId)) {
                 lightStates[entityId] = newState;
                 currentState = combineLightStates(lightEntities, lightStates);
+                updateLightHASS();
             }
             switch (entityId) {
                 case config.nightModeEntityId: {
@@ -316,6 +307,25 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
             entitiesOffDuringNight = parseEntityIds(config.entitiesOffAtNight);
             entitiesOnDuringNight = entitiesOffDuringNight.length > 0 ? groupEntities.filter((entity: string) => !entitiesOffDuringNight.includes(entity)) : lightEntities;
+
+            updateLightHASS();
+        }
+
+        //Get the attributes for our light in HASS
+        function getLightHASSAttributes(state?: string) {
+            return {
+                entity_id: lightEntities,
+                supported_color_modes: ["onoff"],
+                color_mode: state == "on" ? "onoff" : null
+            };
+        }
+
+        //Update our light in HASS to match the state of the lights
+        function updateLightHASS() {
+            const state = currentState?.state;
+            if (!setLightHASS || state === undefined || state == lightHASSState) { return; }
+            lightHASSState = state;
+            setLightHASS(state, getLightHASSAttributes(state));
         }
 
         //When we get a message from a node on the NodeRED flows
@@ -394,6 +404,30 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                     }
                 });
                 return true;
+            }
+        }
+
+        const turnOffLights = (transitionSec: number) => {
+            connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: lightEntities }, {
+                transition: transitionSec
+            });
+            lastSentScene = "off";
+
+            //Send to the node output
+            self.sendMsg({
+                topic: "lightsOff",
+                payload: {
+                    transitionSec
+                }
+            });
+        }
+
+        const toggleLights = (transitionSec: number) => {
+            if (currentState?.state == "off") {
+                runLights(transitionSec, true);
+            }
+            else {
+                turnOffLights(transitionSec);
             }
         }
 

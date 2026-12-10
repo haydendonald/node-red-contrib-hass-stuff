@@ -128,6 +128,25 @@ export interface ConnectionsConfigNode extends BaseConfigNode {
     }) => void;
 
     /**
+     * Add a light entity to HASS. The state is set by the node, turning it on / off calls the changed callback
+     * @param options.friendlyName The friendly name of the light
+     * @param options.id The id of the light light.[id]. If not set will be friendly_name
+     * @param options.defaultState The default state of the light. Default is "unknown"
+     * @param options.defaultAttributes Any extra attributes to add to the light
+     * @param options.creationCallback The callback for when a response comes back in
+     * @param options.changedCallback The callback for when light.turn_on, light.turn_off or light.toggle is called on the light
+     * @returns Function to set the light state
+     */
+    addHASSLight: (options: {
+        friendlyName: string,
+        id?: string,
+        defaultState?: string,
+        defaultAttributes?: any,
+        creationCallback?: (state: any, response: NodeRED.NodeMessage) => void,
+        changedCallback?: (service: "turn_on" | "turn_off" | "toggle", serviceData: any) => void
+    }) => (state: string, extraAttributes?: any) => void;
+
+    /**
     * Add a sensor entity to HASS
     * @param options.friendlyName The friendly name of the sensor
     * @param options.type The type of the sensor. [type].id
