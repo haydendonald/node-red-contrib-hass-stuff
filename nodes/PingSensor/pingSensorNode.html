@@ -12,6 +12,7 @@
             ipAddress: { value: '', required: true },
             interval: { value: 1000, required: true, validate: RED.validators.number() },
             timeout: { value: 1000, required: true, validate: RED.validators.number() },
+            method: { value: "both" },
         },
         label: function () {
             return this.name || "Ping Sensor"
@@ -34,6 +35,15 @@
         <input type="text" id="node-input-ipAddress" />
     </div>
     <div class="form-row">
+        <p>How to check if the device is online</p>
+        <label for="node-input-method">Method</label>
+        <select id="node-input-method">
+            <option value="both">Ping, then ARP if ping fails</option>
+            <option value="ping">Ping only</option>
+            <option value="arp">ARP only</option>
+        </select>
+    </div>
+    <div class="form-row">
         <p>The interval between pings in milliseconds</p>
         <label for="node-input-interval">Interval</label>
         <input type="number" step="1" id="node-input-interval" />
@@ -45,4 +55,21 @@
     </div>
 </script>
 <script type="text/html" data-help-name="ping-sensor-node">
+    <p>Checks if a device is on the network and creates a "Connected" sensor in Home Assistant.</p>
+    <h3>Methods</h3>
+    <dl class="message-properties">
+        <dt>Ping, then ARP</dt>
+        <dd>Tries ICMP ping first. If the device doesn't reply (eg. phones or firewalled PCs), checks ARP instead.</dd>
+        <dt>Ping only</dt>
+        <dd>ICMP ping. Works across subnets but some devices ignore it.</dd>
+        <dt>ARP only</dt>
+        <dd>Checks if the device answers ARP. More reliable for devices that block ping.</dd>
+    </dl>
+    <h3>ARP limitations</h3>
+    <ul>
+        <li>Only works for IPv4 addresses on the <b>same subnet</b> as Node-RED. Hostnames are not supported.</li>
+        <li>On Linux, <code>arping</code> (iputils) is used if installed and Node-RED has root or <code>CAP_NET_RAW</code>. Otherwise the kernel neighbour table is read.</li>
+        <li>On other platforms the system ARP table (<code>arp -n</code>) is read. Results can lag a few minutes after a device leaves, because the OS cache expires slowly.</li>
+        <li>In Docker, the container needs host networking (<code>network_mode: host</code>) to see the LAN.</li>
+    </ul>
 </script>

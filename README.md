@@ -624,7 +624,8 @@ This just estimates the value, useful for if you don't have the ability to monit
 
 ## Ping Sensor
 
-A basic node that pings an ip address, will add an entity for if that device is seen or not
+A basic node that pings an ip address, will add an entity for if that device is seen or not.
+Can also use ARP (same subnet only), either on its own or as a fallback when ping fails. ARP is more reliable for devices that ignore ping, like phones.
 
 ## Boost Mobile Data Left
 

@@ -4,6 +4,7 @@ import { PingSensorNode, PingSensorNodeConfig } from "./pingSensorTypes";
 import { ConnectionsConfigNode } from "../Connections/connectionsTypes";
 import { getEntityId } from "../utility";
 import * as ping from "ping";
+import { probeArp } from "./arpProbe";
 
 export = function PingSensorNode(RED: NodeRED.NodeAPI) {
     function register(this: PingSensorNode, config: PingSensorNodeConfig) {
@@ -20,6 +21,9 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
 
         let offlineSince: Date | undefined | "onlineState" | "offlineState"; //When did we see the device go offline
         let interval: NodeJS.Timeout;
+        let closed = false;
+        const method = config.method || "both";
+        const timeoutSec = Math.ceil(config.interval / 1000);
 
         //Try to ping the device to see if it is connected
         let attemptPing: () => Promise<void>;
@@ -41,17 +45,36 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
 
             //Attempt to ping the device
             attemptPing = async () => {
-                //Try to ping the device
-                const res = await ping.promise.probe(config.ipAddress, {
-                    timeout: Math.ceil(config.interval / 1000),
-                    min_reply: 1,
-                });
+                //Try each enabled method in order, stopping at the first that sees the device
+                const probes: { name: "ping" | "arp", probe: () => Promise<boolean> }[] = [];
+                if (method !== "arp") {
+                    probes.push({
+                        name: "ping",
+                        probe: async () => (await ping.promise.probe(config.ipAddress, { timeout: timeoutSec, min_reply: 1 })).alive
+                    });
+                }
+                if (method !== "ping") {
+                    probes.push({
+                        name: "arp",
+                        probe: () => probeArp(config.ipAddress, timeoutSec, (msg) => self.warn(msg))
+                    });
+                }
+
+                let seenBy: "ping" | "arp" | undefined;
+                for (const p of probes) {
+                    try {
+                        if (await p.probe()) { seenBy = p.name; break; }
+                    } catch (e) {
+                        self.warn(`${p.name} check failed: ${e}`);
+                    }
+                }
 
                 //If online then set it online and clear the offlineSince timestamp
-                if (res.alive) {
+                if (seenBy) {
                     if (offlineSince !== "onlineState") {
                         setState("Online", {
-                            host: config.ipAddress
+                            host: config.ipAddress,
+                            method: seenBy
                         });
                         offlineSince = "onlineState";
                     }
@@ -70,8 +93,9 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
                     }
                 }
 
-                //Reschedule the next ping attempt
-                clearInterval(interval);
+                //Reschedule the next ping attempt (unless the node was closed while we were probing)
+                if (closed) { return; }
+                clearTimeout(interval);
                 interval = setTimeout(attemptPing, config.interval);
             }
 
@@ -80,6 +104,7 @@ export = function PingSensorNode(RED: NodeRED.NodeAPI) {
 
         //Cleanup on close
         this.on("close", function () {
+            closed = true;
             if (interval) { clearTimeout(interval); }
         });
     }
