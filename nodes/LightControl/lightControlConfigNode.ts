@@ -192,6 +192,11 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 id: getEntityId("scene", `${self.name}_adaptive`),
                 creationCallback: (response) => { },
                 activatedCallback: (state: any, serviceData: any, response: NodeRED.NodeMessage) => {
+                    //If adaptive is already running on lights that are on, don't resend the scene.
+                    //This stops the lights changing colour (shuffling) every time something like a presence sensor calls this scene.
+                    //If the time slot has changed the adaptive interval will pick it up and fade to it slowly
+                    const alreadyActive = currentSceneState == "Adaptive" && adaptiveEnabledState == "on" && currentState?.state == "on";
+
                     //Set our scene to adaptive
                     connectionsConfigNode.sendHASSAction("select.select_option", { entity_id: [getEntityId("select", `${self.name}_current_scene`)] }, {
                         option: "Adaptive"
@@ -199,6 +204,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
                     setAdaptiveEnabledState("on");
 
+                    if (alreadyActive) { return; }
                     runAdaptive(serviceData.transition || 1, true, true);
                 }
             });
@@ -315,17 +321,22 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
         //When we get a message from a node on the NodeRED flows
         this.msgReceived = function (msg: NodeRED.NodeMessage, senderIds?: string[]) { }
 
-        const activateScene = (scene: Scene, transitionSec: number, turnLightsOn: boolean, entitiesOn?: string[], entitiesOff?: string[], forceSend?: boolean) => {
+        /**
+         * Send a scene to the lights
+         * @returns true if the scene was sent, false if it was skipped
+         */
+        const activateScene = (scene: Scene, transitionSec: number, turnLightsOn: boolean, entitiesOn?: string[], entitiesOff?: string[], forceSend?: boolean): boolean => {
             //If the lights are off and we are not to turn the lights on don't do anything
             if (turnLightsOn == false && currentState.state == "off") {
-                return;
+                return false;
             }
 
             //Don't send the same scene again
-            if (forceSend != true && scene.sceneName != "Adaptive" && scene.sceneName == lastSentScene) {
-                return;
+            //Compared by friendly name as different scenes can use the same preset at different brightnesses (eg night light and night)
+            if (forceSend != true && scene.friendlyName == lastSentScene) {
+                return false;
             }
-            lastSentScene = scene.sceneName;
+            lastSentScene = scene.friendlyName;
 
             //Is not a scene preset scene if we have a entity id
             if (scene.sceneName.includes(".")) {
@@ -344,11 +355,12 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                         transitionSec
                     }
                 });
+                return true;
             }
             //Is a scene preset
             else {
                 const sceneId = ScenePresets[scene.sceneName as keyof typeof ScenePresets] as string;
-                if (!sceneId) { self.error(`Scene preset not found for ${scene.sceneName}. Please use scene.<presetname> if this is not a scene i know about`); return; }
+                if (!sceneId) { self.error(`Scene preset not found for ${scene.sceneName}. Please use scene.<presetname> if this is not a scene i know about`); return false; }
 
                 const msg = {
                     brightness: (scene.brightnessPct / 100.0) * 255,
@@ -381,6 +393,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                         transitionSec
                     }
                 });
+                return true;
             }
         }
 
@@ -447,8 +460,10 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 }
 
                 //Send it
-                activateScene(scene, transitionSec, turnLightsOn, entitiesOn, entitiesOff, forceSend);
-                adaptiveTransitionDoneAt = Date.now() + transitionSec * 1000;
+                //Only track the transition if we actually sent something, otherwise a skipped send would block updates
+                if (activateScene(scene, transitionSec, turnLightsOn, entitiesOn, entitiesOff, forceSend)) {
+                    adaptiveTransitionDoneAt = Date.now() + transitionSec * 1000;
+                }
             }
             run(transitionSec, turnLightsOn, forceSend);
 
