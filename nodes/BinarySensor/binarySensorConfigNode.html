@@ -5,7 +5,9 @@
             name: { value: "", required: true },
             connectionsConfigNode: { value: "", type: "connections-config-node", required: true },
             binarySensorEntity: { value: "", required: true },
+            binarySensorMode: { value: "any", required: false },
             luminanceEntity: { value: "", required: false },
+            luminanceMode: { value: "mean", required: false },
             minBrightnessLevel: { value: "", required: false },
             maxBrightnessLevel: { value: "", required: false },
             turnOffAfterMs: { value: "0", default: "0", required: true },
@@ -30,14 +32,32 @@
         <input type="text" id="node-config-input-connectionsConfigNode" />
     </div>
     <div class="form-row">
-        <p>The entity id of the binary sensor</p>
+        <p>The entity id of the binary sensor. Multiple entities can be separated by a comma, for example <code>binary_sensor.a,binary_sensor.b</code></p>
         <label for="node-config-input-binarySensorEntity">Binary Sensor Entity</label>
-        <input type="text" id="node-config-input-binarySensorEntity" />
+        <input type="text" id="node-config-input-binarySensorEntity" placeholder="binary_sensor.a,binary_sensor.b" />
     </div>
     <div class="form-row">
-        <p>The entity id of the luminance sensor. If not set will disable this feature</p>
+        <p>When there are multiple binary sensors, how their states are combined</p>
+        <label for="node-config-input-binarySensorMode">Binary Sensor Mode</label>
+        <select id="node-config-input-binarySensorMode">
+            <option value="any">Any - on when any sensor is on</option>
+            <option value="all">All - on only when every sensor is on</option>
+        </select>
+    </div>
+    <div class="form-row">
+        <p>The entity id of the luminance sensor. Multiple entities can be separated by a comma. If not set will disable this feature</p>
         <label for="node-config-input-luminanceEntity">Luminance Entity</label>
-        <input type="text" id="node-config-input-luminanceEntity" />
+        <input type="text" id="node-config-input-luminanceEntity" placeholder="sensor.a,sensor.b" />
+    </div>
+    <div class="form-row">
+        <p>When there are multiple luminance sensors, how their values are combined. Unavailable or non numeric sensors are ignored</p>
+        <label for="node-config-input-luminanceMode">Luminance Mode</label>
+        <select id="node-config-input-luminanceMode">
+            <option value="mean">Mean (average)</option>
+            <option value="median">Median</option>
+            <option value="min">Minimum</option>
+            <option value="max">Maximum</option>
+        </select>
     </div>
     <div class="form-row">
         <p>The minimum brightness level of the luminance sensor to trigger the sensor. If not set will disable this feature</p>

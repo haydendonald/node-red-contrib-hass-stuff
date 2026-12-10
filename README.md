@@ -596,7 +596,9 @@ A node that adds some useful functionality to a binary sensor like a PIR or door
 
 ### Features
 * Entity to enable/disable the sensor
+* Multiple binary sensors (comma separated), combined with "any" or "all" logic like a Home Assistant binary sensor group
 * Disable the sensor with luminance sensor value
+* Multiple luminance sensors (comma separated), combined by mean, median, min or max like a Home Assistant sensor group
 * Set timeout before the sensor is triggered to be on/off
 
 ## Curtain Control
