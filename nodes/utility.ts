@@ -13,3 +13,9 @@ export function cleanEntityId(entityId: string) {
 export function getEntityId(scope: string, friendlyName: string) {
     return `${scope}.${cleanEntityId(friendlyName)}`;
 }
+
+/** Split a comma separated list of entity ids, ignoring whitespace and empty entries */
+export function parseEntityIds(value?: string): string[] {
+    if (!value) { return []; }
+    return value.split(",").map(id => id.trim()).filter(id => id != "");
+}

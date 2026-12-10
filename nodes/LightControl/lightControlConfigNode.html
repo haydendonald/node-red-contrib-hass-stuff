@@ -12,8 +12,8 @@
             readSettings: { value: "", required: true, default: "read 100" },
             relaxSettings: { value: "", required: true, default: "relax 100" },
             restSettings: { value: "", required: true, default: "rest 100" },
-            nightLightSettings: { value: "", required: true, default: "nightLight 100" },
-            nightSettings: { value: "", required: true, default: "nightLight 30" },
+            nightLightSettings: { value: "", required: true, default: "nightlight 100" },
+            nightSettings: { value: "", required: true, default: "nightlight 30" },
         },
         label: function () {
             return this.name || "Light Control Config"
@@ -34,9 +34,9 @@
         <input type="text" id="node-config-input-connectionsConfigNode" />
     </div>
     <div class="form-row">
-        <label style="font-weight: bold;" for="node-config-input-groupEntityId">Group Entity ID</label>
-        <p>The entity ID of the light group to control.</p>
-        <input type="text" id="node-config-input-groupEntityId" />
+        <label style="font-weight: bold;" for="node-config-input-groupEntityId">Light Entity IDs</label>
+        <p>The entity ID of the light or light group to control. Multiple lights / groups can be separated by a comma, for example <code>light.a,light.b</code>. The lights are considered on if any of them are on</p>
+        <input type="text" id="node-config-input-groupEntityId" placeholder="light.a,light.b" />
     </div>
     <div class="form-row">
         <label style="font-weight: bold;" for="node-config-input-nightModeEntityId">Night Mode Entity ID</label>

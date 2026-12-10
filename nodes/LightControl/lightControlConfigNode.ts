@@ -2,7 +2,7 @@ import * as NodeRED from "node-red";
 import { LightControlConfigNode, LightControlConfigNodeConfig, ScenePresets } from "./lightControlTypes";
 import { assignBaseConfigNode } from "../baseConfigNode";
 import { ConnectionsConfigNode } from "../Connections/connectionsTypes";
-import { getEntityId } from "../utility";
+import { getEntityId, parseEntityIds } from "../utility";
 
 interface Scene {
     friendlyName: string;
@@ -10,11 +10,41 @@ interface Scene {
     brightnessPct: number
 }
 
+/**
+ * Combine the states of multiple lights the same way a Home Assistant light group does (all = false)
+ * on if any light is on, unavailable if every light is unavailable, otherwise off
+ * last_updated is the most recent update of any light
+ */
+function combineLightStates(entityIds: string[], states: Record<string, any>) {
+    if (entityIds.length == 1) { return states[entityIds[0]]; }
+    const members = entityIds.map(id => states[id]).filter(state => state !== undefined);
+    if (members.length == 0) { return undefined; }
+
+    let state = "off";
+    if (members.some(member => member.state == "on")) { state = "on"; }
+    else if (members.every(member => member.state == "unavailable")) { state = "unavailable"; }
+
+    const lastUpdated = Math.max(...members.map(member => new Date(member.last_updated).getTime()).filter(time => !isNaN(time)));
+    return {
+        entity_id: entityIds.join(","),
+        state,
+        last_updated: isFinite(lastUpdated) ? new Date(lastUpdated).toISOString() : undefined,
+        attributes: {
+            entity_id: entityIds
+        },
+        entities: states
+    };
+}
+
 export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
     const register = function (this: LightControlConfigNode, config: LightControlConfigNodeConfig) {
         const self = this;
 
-        let groupEntities: string[] = [];
+        //The light entities to control, these can be lights or light groups
+        const lightEntities = parseEntityIds(config.groupEntityId);
+        const lightStates: Record<string, any> = {};
+
+        let groupEntities: string[] = []; //The individual lights, with any light groups expanded to their members
         let currentState: any;
         let nightModeState: string;
         let currentSceneState: string;
@@ -31,7 +61,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
         let setAdaptiveEnabledState: (state: "on" | "off" | "toggle") => void;
 
         let errored = false;
-        if (!config.groupEntityId) { this.error("Group Entity ID is required"); errored = true; }
+        if (lightEntities.length == 0) { this.error("Light Entity ID(s) is required"); errored = true; }
         if (!config.concentrateSettings) { this.error("Concentrate Settings is required"); errored = true; }
         if (!config.readSettings) { this.error("Read Settings is required"); errored = true; }
         if (!config.relaxSettings) { this.error("Relax Settings is required"); errored = true; }
@@ -119,12 +149,12 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 setAdaptiveHASS(state);
             };
 
-            //Get what entities exist in the group and set our internal state
-            connectionsConfigNode.getHASSEntityState(config.groupEntityId, (payload, data) => {
-                groupEntities = data.data.attributes.entity_id;
-                currentState = data.data;
-                entitiesOffDuringNight = config.entitiesOffAtNight.split(",").filter((entity: string) => entity != "");
-                entitiesOnDuringNight = entitiesOffDuringNight.length > 0 ? groupEntities.filter((entity: string) => !entitiesOffDuringNight.includes(entity)) : [config.groupEntityId];
+            //Get the state of each light / group, work out the individual lights and set our internal state
+            lightEntities.forEach(entityId => {
+                connectionsConfigNode.getHASSEntityState(entityId, (payload, data) => {
+                    lightStates[entityId] = data?.data;
+                    updateLightStates();
+                });
             });
 
             //Get the state of the night mode switch and store it
@@ -189,7 +219,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 id: getEntityId("scene", `${self.name}_turn_off`),
                 creationCallback: (response) => { },
                 activatedCallback: (state: any, serviceData: any, response: NodeRED.NodeMessage) => {
-                    connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: [config.groupEntityId] }, {
+                    connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: lightEntities }, {
                         transition: serviceData.transition || 1
                     });
                     lastSentScene = "off";
@@ -214,7 +244,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                         runLights(serviceData.transition || 1, true);
                     }
                     else {
-                        connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: [config.groupEntityId] }, {
+                        connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: lightEntities }, {
                             transition: serviceData.transition || 1
                         });
 
@@ -252,11 +282,11 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
         //When a state change happens in home assistant
         connectionsConfigNode.hassEventStateChangeCallbacks[this.id] = function (entityId: string, oldState: any, newState: any) {
+            if (lightEntities.includes(entityId)) {
+                lightStates[entityId] = newState;
+                currentState = combineLightStates(lightEntities, lightStates);
+            }
             switch (entityId) {
-                case config.groupEntityId: {
-                    currentState = newState;
-                    break;
-                }
                 case config.nightModeEntityId: {
                     nightModeState = newState.state;
                     break;
@@ -266,6 +296,20 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                     break;
                 }
             }
+        }
+
+        //Recalculate the combined light state and the lights to use during night mode
+        function updateLightStates() {
+            currentState = combineLightStates(lightEntities, lightStates);
+
+            //Expand any light groups into their members so night mode can turn individual lights on / off
+            groupEntities = [...new Set(lightEntities.flatMap(entityId => {
+                const members = lightStates[entityId]?.attributes?.entity_id;
+                return Array.isArray(members) ? members : [entityId];
+            }))];
+
+            entitiesOffDuringNight = parseEntityIds(config.entitiesOffAtNight);
+            entitiesOnDuringNight = entitiesOffDuringNight.length > 0 ? groupEntities.filter((entity: string) => !entitiesOffDuringNight.includes(entity)) : lightEntities;
         }
 
         //When we get a message from a node on the NodeRED flows
@@ -313,7 +357,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                     shuffle: true,
                     smart_shuffle: true,
                     targets: {
-                        entity_id: (entitiesOn || []).length > 0 ? entitiesOn : [config.groupEntityId]
+                        entity_id: (entitiesOn || []).length > 0 ? entitiesOn : lightEntities
                     }
                 };
 

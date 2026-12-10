@@ -2,17 +2,11 @@ import * as NodeRED from "node-red";
 import { assignBaseConfigNode } from "../baseConfigNode";
 import { BinarySensorConfigNode, BinarySensorConfigNodeConfig, BinarySensorGroupMode, LuminanceGroupMode } from "./binarySensorTypes";
 import { ConnectionsConfigNode } from "../Connections/connectionsTypes";
-import { getEntityId } from "../utility";
+import { getEntityId, parseEntityIds } from "../utility";
 
 type BinarySensorState = "on" | "off" | "unknown";
 
 const INVALID_STATES = ["unknown", "unavailable"];
-
-/** Split a comma separated list of entity ids */
-function parseEntityIds(value?: string): string[] {
-    if (!value) { return []; }
-    return value.split(",").map(id => id.trim()).filter(id => id != "");
-}
 
 /**
  * Combine multiple binary sensor states the same way a Home Assistant binary_sensor group does

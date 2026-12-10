@@ -581,6 +581,7 @@ It has the following dependencies
 A node that controls lights with general scenes that adjust throughout the day with sleep mode and other features.
 
 ### Features
+* Control multiple lights / light groups (comma separated) without needing a group helper
 * Adaptive scenes depending on what time of the day it is
 * Adaptive scenes depending on luminance sensor
 * Night mode entity to force the adaptive scene to be in "night mode"
