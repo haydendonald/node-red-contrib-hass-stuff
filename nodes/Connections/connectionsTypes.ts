@@ -205,6 +205,14 @@ export interface ConnectionsConfigNode extends BaseConfigNode {
      */
     getHASSEntityState: (entityId: string, callback?: (payload: any, data: any) => void) => void;
 
+    /**
+     * Get the stored definition of a scene in HASS (the entities and their states)
+     * Only scenes created in the HASS UI are supported, the callback gets undefined on failure
+     * @param sceneEntityId The scene entity id
+     * @param callback The callback containing the scene's entities
+     */
+    getHASSSceneEntities: (sceneEntityId: string, callback: (entities?: Record<string, any>) => void) => void;
+
 
     /**
      * Get a list of entities that meet rules

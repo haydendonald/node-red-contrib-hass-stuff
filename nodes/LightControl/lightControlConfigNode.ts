@@ -7,7 +7,8 @@ import { getEntityId, parseEntityIds } from "../utility";
 interface Scene {
     friendlyName: string;
     sceneName: string;
-    brightnessPct: number
+    brightnessPct: number;
+    mode: "exact" | "palette"; //Only used when sceneName is a hass scene entity
 }
 
 /**
@@ -73,45 +74,54 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
         if (!config.nightSettings) { this.error("Night Settings is required"); errored = true; }
 
         //Check that all the scenes are following [scene] [brightnessPercent]
-        const sceneRegex = /^[^\s]+ \d+$/;
-        if (!sceneRegex.test(config.concentrateSettings)) { this.error("Concentrate Settings must be in the format [scene] [brightnessPercent]"); errored = true; }
-        if (!sceneRegex.test(config.readSettings)) { this.error("Read Settings must be in the format [scene] [brightnessPercent]"); errored = true; }
-        if (!sceneRegex.test(config.relaxSettings)) { this.error("Relax Settings must be in the format [scene] [brightnessPercent]"); errored = true; }
-        if (!sceneRegex.test(config.restSettings)) { this.error("Rest Settings must be in the format [scene] [brightnessPercent]"); errored = true; }
-        if (!sceneRegex.test(config.nightLightSettings)) { this.error("Night Light Settings must be in the format [scene] [brightnessPercent]"); errored = true; }
-        if (!sceneRegex.test(config.nightSettings)) { this.error("Night Settings must be in the format [scene] [brightnessPercent]"); errored = true; }
+        const sceneRegex = /^[^\s]+ \d+( (exact|palette))?$/i;
+        if (!sceneRegex.test(config.concentrateSettings)) { this.error("Concentrate Settings must be in the format [scene] [brightnessPercent] [exact|palette (optional)]"); errored = true; }
+        if (!sceneRegex.test(config.readSettings)) { this.error("Read Settings must be in the format [scene] [brightnessPercent] [exact|palette (optional)]"); errored = true; }
+        if (!sceneRegex.test(config.relaxSettings)) { this.error("Relax Settings must be in the format [scene] [brightnessPercent] [exact|palette (optional)]"); errored = true; }
+        if (!sceneRegex.test(config.restSettings)) { this.error("Rest Settings must be in the format [scene] [brightnessPercent] [exact|palette (optional)]"); errored = true; }
+        if (!sceneRegex.test(config.nightLightSettings)) { this.error("Night Light Settings must be in the format [scene] [brightnessPercent] [exact|palette (optional)]"); errored = true; }
+        if (!sceneRegex.test(config.nightSettings)) { this.error("Night Settings must be in the format [scene] [brightnessPercent] [exact|palette (optional)]"); errored = true; }
         if (errored) { return; }
+
+        //The apply mode is an optional third word, defaults to exact
+        const parseMode = (settings: string): "exact" | "palette" => settings.split(" ")[2]?.toLowerCase() == "palette" ? "palette" : "exact";
 
         const scenes: Record<string, Scene> = {
             concentrate: {
                 friendlyName: "Concentrate",
                 sceneName: config.concentrateSettings.split(" ")[0],
-                brightnessPct: parseInt(config.concentrateSettings.split(" ")[1])
+                brightnessPct: parseInt(config.concentrateSettings.split(" ")[1]),
+                mode: parseMode(config.concentrateSettings)
             },
             read: {
                 friendlyName: "Read",
                 sceneName: config.readSettings.split(" ")[0],
-                brightnessPct: parseInt(config.readSettings.split(" ")[1])
+                brightnessPct: parseInt(config.readSettings.split(" ")[1]),
+                mode: parseMode(config.readSettings)
             },
             relax: {
                 friendlyName: "Relax",
                 sceneName: config.relaxSettings.split(" ")[0],
-                brightnessPct: parseInt(config.relaxSettings.split(" ")[1])
+                brightnessPct: parseInt(config.relaxSettings.split(" ")[1]),
+                mode: parseMode(config.relaxSettings)
             },
             rest: {
                 friendlyName: "Rest",
                 sceneName: config.restSettings.split(" ")[0],
-                brightnessPct: parseInt(config.restSettings.split(" ")[1])
+                brightnessPct: parseInt(config.restSettings.split(" ")[1]),
+                mode: parseMode(config.restSettings)
             },
             nightLight: {
                 friendlyName: "Night Light",
                 sceneName: config.nightLightSettings.split(" ")[0],
-                brightnessPct: parseInt(config.nightLightSettings.split(" ")[1])
+                brightnessPct: parseInt(config.nightLightSettings.split(" ")[1]),
+                mode: parseMode(config.nightLightSettings)
             },
             night: {
                 friendlyName: "Night",
                 sceneName: config.nightSettings.split(" ")[0],
-                brightnessPct: parseInt(config.nightSettings.split(" ")[1])
+                brightnessPct: parseInt(config.nightSettings.split(" ")[1]),
+                mode: parseMode(config.nightSettings)
             }
         };
 
@@ -332,6 +342,70 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
         this.msgReceived = function (msg: NodeRED.NodeMessage, senderIds?: string[]) { }
 
         /**
+         * Expand any light groups into their individual lights
+         */
+        const expandLights = (entityIds: string[]): string[] => {
+            return [...new Set(entityIds.flatMap(entityId => {
+                const members = lightStates[entityId]?.attributes?.entity_id;
+                return Array.isArray(members) ? members : [entityId];
+            }))];
+        }
+
+        /**
+         * Read a hass scene, scale its brightness and apply it to our lights
+         * exact: each light is set as it is in the scene, our lights not in the scene are turned off
+         * palette: the lights in the scene are only a palette of colours, each of our lights gets a random one
+         */
+        const applyHASSScene = (scene: Scene, transitionSec: number, entitiesOn?: string[], entitiesOff?: string[]) => {
+            connectionsConfigNode.getHASSSceneEntities(scene.sceneName, (sceneEntities) => {
+                if (!sceneEntities) { lastSentScene = ""; return; } //Allow a retry
+
+                const turnOff = new Set(expandLights(entitiesOff || []));
+                const targets = expandLights((entitiesOn || []).length > 0 ? entitiesOn! : lightEntities).filter(entity => !turnOff.has(entity));
+                const sceneLights = Object.entries(sceneEntities).filter(([entityId]) => entityId.startsWith("light."));
+
+                //Work out which scene light each of our lights should copy, undefined if it should be off
+                const assignments: [string, any | undefined][] = [];
+                if (scene.mode == "palette") {
+                    const palette = sceneLights.map(([, light]) => light).filter(light => light.state == "on");
+                    if (palette.length == 0) { self.error(`Scene ${scene.sceneName} has no lights that are on to use as a palette`); lastSentScene = ""; return; }
+
+                    //Use every colour once before repeating any, so the lights aren't all the same by chance
+                    let pool: any[] = [];
+                    targets.forEach(entityId => {
+                        if (pool.length == 0) { pool = [...palette]; }
+                        assignments.push([entityId, pool.splice(Math.floor(Math.random() * pool.length), 1)[0]]);
+                    });
+                }
+                else {
+                    const sceneLightMap = Object.fromEntries(sceneLights);
+                    targets.forEach(entityId => assignments.push([entityId, sceneLightMap[entityId]?.state == "on" ? sceneLightMap[entityId] : undefined]));
+                }
+
+                //Only copy the colour attribute for the colour mode the scene light was in
+                const colourModes: Record<string, string> = { color_temp: "color_temp_kelvin", hs: "hs_color", rgb: "rgb_color", xy: "xy_color", rgbw: "rgbw_color", rgbww: "rgbww_color" };
+                assignments.forEach(([entityId, light]) => {
+                    if (!light) { turnOff.add(entityId); return; }
+
+                    const colourAttribute = colourModes[light.color_mode] || Object.values(colourModes).find(attribute => light[attribute] != undefined);
+                    connectionsConfigNode.sendHASSAction("light.turn_on", { entity_id: [entityId] }, {
+                        //Scale the scene brightness by the overall brightness, lights without a brightness count as 100%
+                        brightness: Math.max(1, Math.min(255, Math.round((typeof light.brightness == "number" ? light.brightness : 255) * (scene.brightnessPct / 100.0)))),
+                        transition: transitionSec,
+                        ...(colourAttribute && light[colourAttribute] != undefined ? { [colourAttribute]: light[colourAttribute] } : {})
+                    });
+                });
+
+                //Turn off any lights that need to be off
+                if (turnOff.size > 0) {
+                    connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: [...turnOff] }, {
+                        transition: transitionSec
+                    });
+                }
+            });
+        }
+
+        /**
          * Send a scene to the lights
          * @returns true if the scene was sent, false if it was skipped
          */
@@ -350,12 +424,8 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
 
             //Is not a scene preset scene if we have a entity id
             if (scene.sceneName.includes(".")) {
-                //Run via hass scene.turn_on
-                connectionsConfigNode.sendHASSAction("scene.turn_on", {
-                    entity_id: [scene.sceneName]
-                }, {
-                    transition: transitionSec
-                });
+                //Read the scene from hass, modify it and apply it
+                applyHASSScene(scene, transitionSec, entitiesOn, entitiesOff);
 
                 //Send to the node output
                 self.sendMsg({

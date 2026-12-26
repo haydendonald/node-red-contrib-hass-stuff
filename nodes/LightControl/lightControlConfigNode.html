@@ -60,7 +60,13 @@
             The following settings define what the scenes should do. They follow the syntax of [scene] [brightnessPercent] 
             where scene is the scene name, if the same as below values will use the 
             <a style="font-weight: bold;" href="https://github.com/Hypfer/hass-scene_presets">Hue Scene Presets HACS plugin</a>
-            otherwise will send to scene.apply. The brightnessPercent is the brightness percentage to set
+            otherwise it is a Home Assistant scene entity (e.g. scene.movie_night, must be created in the Home Assistant UI).
+            The brightnessPercent is the brightness percentage to set, for a Home Assistant scene each light's brightness
+            in the scene is scaled by it (a light at 100% in the scene with 50 here is set to 50%).
+            Home Assistant scenes can have an optional apply mode on the end: [scene] [brightnessPercent] [exact|palette].
+            <b>exact</b> (default) sets each light as it is in the scene and turns off our lights not in the scene.
+            <b>palette</b> uses the lights in the scene as a palette of colours, each of our lights gets a random colour from it
+            (if the scene only has one light, all lights get that colour).
         </p>
         <div style="column-count: 3; column-gap: 20px;">
             <h4>Presets (Basic)</h4>

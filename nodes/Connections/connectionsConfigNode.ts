@@ -92,6 +92,19 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
             }
         }
 
+        self.getHASSSceneEntities = function (sceneEntityId: string, callback: (entities?: Record<string, any>) => void) {
+            self.getHASSEntityState(sceneEntityId, (payload, data) => {
+                const id = data?.data?.attributes?.id;
+                if (!id) { self.error(`Scene ${sceneEntityId} has no id, only scenes created in the Home Assistant UI are supported`); callback(undefined); return; }
+
+                self.sendHASSAPI("http", "get", `/api/config/scene/config/${id}`, (response) => {
+                    const entities = (response as any)?.payload?.entities;
+                    if (!entities || typeof entities != "object") { self.error(`Could not read the definition of scene ${sceneEntityId}, only scenes created in the Home Assistant UI are supported`); callback(undefined); return; }
+                    callback(entities);
+                });
+            });
+        }
+
         self.getHASSEntities = function (rules: [
             {
                 condition?: string,
