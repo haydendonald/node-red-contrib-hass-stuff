@@ -125,8 +125,34 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
             }
         };
 
+        /**
+         * Parse a custom scene: [scene entity] [brightnessPercent (optional)] [exact|palette (optional)]
+         * The friendly name is the full definition, so it can be read back from the current scene select after a restart
+         */
+        const parseCustomScene = (definition: string, brightnessPct?: number): Scene | undefined => {
+            const match = /^(scene\.[a-z0-9_]+)( +\d+)?( +(exact|palette))?$/i.exec(definition.trim());
+            if (!match) { return undefined; }
+            const sceneName = match[1].toLowerCase();
+            const pct = Math.max(1, Math.min(100, Math.round(brightnessPct ?? parseInt(match[2] || "100"))));
+            const mode = match[4]?.toLowerCase() == "palette" ? "palette" : "exact";
+            return { friendlyName: `${sceneName} ${pct} ${mode}`, sceneName, brightnessPct: pct, mode };
+        };
+
         const getSceneFromFriendlyName = (friendlyName: string): Scene | undefined => {
-            return Object.values(scenes).find(scene => scene.friendlyName === friendlyName);
+            return Object.values(scenes).find(scene => scene.friendlyName === friendlyName) || parseCustomScene(friendlyName || "");
+        };
+
+        //The options of the current scene select, the last custom scene used is added on the end
+        const baseSceneOptions = [...Object.values(scenes).map(scene => scene.friendlyName), "Adaptive"];
+        const sceneOptions = [...baseSceneOptions];
+
+        //Set the current scene select, adding it to the options if it is a custom scene
+        const selectScene = (connections: ConnectionsConfigNode, name: string) => {
+            currentSceneState = name;
+            if (!baseSceneOptions.includes(name)) { sceneOptions.splice(baseSceneOptions.length, sceneOptions.length, name); }
+            connections.sendHASSAction("select.select_option", { entity_id: [getEntityId("select", `${self.name}_current_scene`)] }, {
+                option: name
+            });
         };
 
         RED.nodes.createNode(this, config);
@@ -171,7 +197,16 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 defaultAttributes: getLightHASSAttributes(currentState?.state),
                 changedCallback: (service, serviceData) => {
                     const transitionSec = serviceData?.transition || 1;
-                    if (service == "turn_on") { runLights(transitionSec, true); }
+
+                    //A custom scene can be called using the effect field
+                    if (serviceData?.effect && (service == "turn_on" || (service == "toggle" && currentState?.state == "off"))) {
+                        const brightnessPct = serviceData.brightness_pct ?? (serviceData.brightness != undefined ? serviceData.brightness / 2.55 : undefined);
+                        const scene = parseCustomScene(String(serviceData.effect), brightnessPct != undefined ? Number(brightnessPct) : undefined);
+                        if (!scene) { self.error(`Invalid custom scene "${serviceData.effect}", it must be in the format scene.[name] [brightnessPercent (optional)] [exact|palette (optional)]`); return; }
+                        selectScene(connectionsConfigNode, scene.friendlyName);
+                        activateScene(scene, transitionSec, true, undefined, undefined, true);
+                    }
+                    else if (service == "turn_on") { runLights(transitionSec, true); }
                     else if (service == "turn_off") { turnOffLights(transitionSec); }
                     else if (service == "toggle") { toggleLights(transitionSec); }
                 }
@@ -271,13 +306,12 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
             connectionsConfigNode.addHASSSelect({
                 friendlyName: `${self.name} - Current Scene`,
                 id: getEntityId("select", `${self.name}_current_scene`),
-                options: [
-                    ...Object.values(scenes).map(scene => scene.friendlyName),
-                    "Adaptive"
-                ],
+                options: sceneOptions,
                 defaultState: "Adaptive",
                 creationCallback: (state: any, response: NodeRED.NodeMessage) => {
                     currentSceneState = state;
+                    //A restored custom scene needs to be added back into the options
+                    if (parseCustomScene(state || "")) { selectScene(connectionsConfigNode, state); }
                     runLights(300, false);
                 },
                 activatedCallback: (state: string, serviceData: any, response: NodeRED.NodeMessage) => {

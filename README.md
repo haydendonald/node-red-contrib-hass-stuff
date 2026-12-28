@@ -587,6 +587,7 @@ A node that controls lights with general scenes that adjust throughout the day w
 * Adaptive scenes depending on luminance sensor
 * Night mode entity to force the adaptive scene to be in "night mode"
 * Ability to turn off entities in night mode
+* Call any Home Assistant scene on demand
 
 ### Dependencies
 1. [Hue Scene Presets](https://github.com/Hypfer/hass-scene_presets)
