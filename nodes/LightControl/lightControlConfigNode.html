@@ -64,7 +64,7 @@
             The mode is optional and only for Home Assistant scenes:
             <b>exact</b> (default) copies the scene and turns off lights not in it,
             <b>palette</b> gives each light a random colour from the scene's lights of the same model,
-            or from any of them if the scene has none of that model.
+            else of the same manufacturer, else from any of them. Lights that are off in the scene are turned off.
         </p>
         <div style="column-count: 3; column-gap: 20px;">
             <h4>Presets (Basic)</h4>
@@ -341,7 +341,7 @@
 <h2>Custom scenes</h2>
 <p>Call <code>light.turn_on</code> on <code>[name] - Lights</code> with <code>effect: "scene.[name] [brightnessPercent] [exact|palette]"</code>.
 Defaults are 100 and exact.
-<b>palette</b> matches colours by light model where it can. It stays the current scene until you select another.</p>
+<b>palette</b> matches colours by light model, then manufacturer, where it can, and turns off lights that are off in the scene. It stays the current scene until you select another.</p>
 
 <h2>Dependencies</h2>
 <ul>

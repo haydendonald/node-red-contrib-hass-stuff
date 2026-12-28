@@ -389,7 +389,8 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
          * Read a hass scene, scale its brightness and apply it to our lights
          * exact: each light is set as it is in the scene, our lights not in the scene are turned off
          * palette: the lights in the scene are only a palette of colours, each of our lights gets a random one from the
-         * scene lights of the same model, or from any of them if there are none
+         * scene lights of the same model, else of the same manufacturer, else from any of them.
+         * Our lights that are in the scene but off in it are turned off
          */
         const applyHASSScene = (scene: Scene, transitionSec: number, entitiesOn?: string[], entitiesOff?: string[]) => {
             connectionsConfigNode.getHASSSceneEntities(scene.sceneName, (sceneEntities) => {
@@ -429,6 +430,7 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                     return;
                 }
 
+                const sceneLightMap = Object.fromEntries(sceneLights);
                 const palette = sceneLights.filter(([, light]) => light.state == "on");
                 if (palette.length == 0) { self.error(`Scene ${scene.sceneName} has no lights that are on to use as a palette`); lastSentScene = ""; return; }
 
@@ -437,15 +439,22 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                     if (lastSentScene != scene.friendlyName) { return; }
 
                     //Use every colour once before repeating any, so the lights aren't all the same by chance
-                    //Each model has its own pool, lights with no matching model use the whole palette ("")
+                    //Each model and manufacturer has its own pool, lights with no match use the whole palette ("")
                     const pools: Record<string, any[]> = {};
                     send(targets.map(entityId => {
-                        let model = models[entityId] || "";
-                        let colours = palette.filter(([paletteId]) => models[paletteId] == model);
-                        if (colours.length == 0) { model = ""; colours = palette; }
+                        //Our light is in the scene but off in it, keep it off
+                        if (sceneLightMap[entityId] && sceneLightMap[entityId].state != "on") { return [entityId, undefined]; }
 
-                        if (!pools[model]?.length) { pools[model] = colours.map(([, light]) => light); }
-                        return [entityId, pools[model].splice(Math.floor(Math.random() * pools[model].length), 1)[0]];
+                        const { model, manufacturer } = models[entityId] || {};
+                        const sameModel = model ? palette.filter(([paletteId]) => models[paletteId]?.model == model) : [];
+                        const sameManufacturer = manufacturer ? palette.filter(([paletteId]) => models[paletteId]?.manufacturer == manufacturer) : [];
+                        let pool = "";
+                        let colours = palette;
+                        if (sameModel.length > 0) { pool = `model:${model}`; colours = sameModel; }
+                        else if (sameManufacturer.length > 0) { pool = `manufacturer:${manufacturer}`; colours = sameManufacturer; }
+
+                        if (!pools[pool]?.length) { pools[pool] = colours.map(([, light]) => light); }
+                        return [entityId, pools[pool].splice(Math.floor(Math.random() * pools[pool].length), 1)[0]];
                     }));
                 });
             });

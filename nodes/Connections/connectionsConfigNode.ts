@@ -1,6 +1,6 @@
 import * as NodeRED from "node-red";
 import { assignBaseConfigNode } from "../baseConfigNode";
-import { ConnectionsConfigNode, ConnectionsConfigNodeConfig, ConnectionsMsg, Topics } from "./connectionsTypes";
+import { ConnectionsConfigNode, ConnectionsConfigNodeConfig, ConnectionsMsg, EntityModel, Topics } from "./connectionsTypes";
 import { generateRandomId, getEntityId } from "../utility";
 
 export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
@@ -105,7 +105,7 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
             });
         }
 
-        self.getHASSEntityModels = function (entityIds: string[], callback: (models: Record<string, string>) => void) {
+        self.getHASSEntityModels = function (entityIds: string[], callback: (models: Record<string, EntityModel>) => void) {
             let entities: any[] | undefined;
             let devices: any[] | undefined;
             let done = false;
@@ -115,13 +115,14 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
                 done = true;
                 clearTimeout(timeout);
 
-                const models: Record<string, string> = {};
+                const models: Record<string, EntityModel> = {};
                 entityIds.forEach(entityId => {
                     const deviceId = entities?.find(entity => entity.entity_id == entityId)?.device_id;
                     const device = devices?.find(device => device.id == deviceId);
                     //Prefer the model id, the model can be a general name shared by different versions
-                    const model = (device?.model_id || device?.model)?.trim().toLowerCase();
-                    if (model) { models[entityId] = model; }
+                    const model = (device?.model_id || device?.model)?.trim().toLowerCase() || undefined;
+                    const manufacturer = device?.manufacturer?.trim().toLowerCase() || undefined;
+                    if (model || manufacturer) { models[entityId] = { model, manufacturer }; }
                 });
                 callback(models);
             };

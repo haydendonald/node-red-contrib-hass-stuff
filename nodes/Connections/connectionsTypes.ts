@@ -19,6 +19,12 @@ export interface ConnectionsNode extends BaseNode { }
 
 export interface ConnectionsConfigNodeConfig extends NodeRED.NodeDef { }
 
+/** The device model and manufacturer of an entity, lowercase */
+export interface EntityModel {
+    model?: string;
+    manufacturer?: string;
+}
+
 export interface ConnectionsConfigNode extends BaseConfigNode {
     hassAPICallbacks: Record<string, (msg: NodeRED.NodeMessage) => void>;
     hassActionCallbacks: Record<string, ((action: string, target: {
@@ -214,11 +220,11 @@ export interface ConnectionsConfigNode extends BaseConfigNode {
     getHASSSceneEntities: (sceneEntityId: string, callback: (entities?: Record<string, any>) => void) => void;
 
     /**
-     * Get the device model of entities in HASS
+     * Get the device model and manufacturer of entities in HASS
      * @param entityIds The entity ids
-     * @param callback The callback containing entity id to lowercase model, entities without a known model are left out
+     * @param callback The callback containing entity id to its lowercase model and manufacturer, entities without a device are left out
      */
-    getHASSEntityModels: (entityIds: string[], callback: (models: Record<string, string>) => void) => void;
+    getHASSEntityModels: (entityIds: string[], callback: (models: Record<string, EntityModel>) => void) => void;
 
 
     /**
