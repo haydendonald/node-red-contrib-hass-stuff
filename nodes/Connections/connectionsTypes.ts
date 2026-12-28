@@ -213,6 +213,13 @@ export interface ConnectionsConfigNode extends BaseConfigNode {
      */
     getHASSSceneEntities: (sceneEntityId: string, callback: (entities?: Record<string, any>) => void) => void;
 
+    /**
+     * Get the device model of entities in HASS
+     * @param entityIds The entity ids
+     * @param callback The callback containing entity id to lowercase model, entities without a known model are left out
+     */
+    getHASSEntityModels: (entityIds: string[], callback: (models: Record<string, string>) => void) => void;
+
 
     /**
      * Get a list of entities that meet rules

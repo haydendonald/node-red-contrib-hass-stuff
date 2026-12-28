@@ -388,7 +388,8 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
         /**
          * Read a hass scene, scale its brightness and apply it to our lights
          * exact: each light is set as it is in the scene, our lights not in the scene are turned off
-         * palette: the lights in the scene are only a palette of colours, each of our lights gets a random one
+         * palette: the lights in the scene are only a palette of colours, each of our lights gets a random one from the
+         * scene lights of the same model, or from any of them if there are none
          */
         const applyHASSScene = (scene: Scene, transitionSec: number, entitiesOn?: string[], entitiesOff?: string[]) => {
             connectionsConfigNode.getHASSSceneEntities(scene.sceneName, (sceneEntities) => {
@@ -398,44 +399,55 @@ export = function LightControlConfigNode(RED: NodeRED.NodeAPI) {
                 const targets = expandLights((entitiesOn || []).length > 0 ? entitiesOn! : lightEntities).filter(entity => !turnOff.has(entity));
                 const sceneLights = Object.entries(sceneEntities).filter(([entityId]) => entityId.startsWith("light."));
 
-                //Work out which scene light each of our lights should copy, undefined if it should be off
-                const assignments: [string, any | undefined][] = [];
-                if (scene.mode == "palette") {
-                    const palette = sceneLights.map(([, light]) => light).filter(light => light.state == "on");
-                    if (palette.length == 0) { self.error(`Scene ${scene.sceneName} has no lights that are on to use as a palette`); lastSentScene = ""; return; }
+                //Send each light the scene light it was assigned, undefined if it should be off
+                const send = (assignments: [string, any | undefined][]) => {
+                    //Only copy the colour attribute for the colour mode the scene light was in
+                    const colourModes: Record<string, string> = { color_temp: "color_temp_kelvin", hs: "hs_color", rgb: "rgb_color", xy: "xy_color", rgbw: "rgbw_color", rgbww: "rgbww_color" };
+                    assignments.forEach(([entityId, light]) => {
+                        if (!light) { turnOff.add(entityId); return; }
+
+                        const colourAttribute = colourModes[light.color_mode] || Object.values(colourModes).find(attribute => light[attribute] != undefined);
+                        connectionsConfigNode.sendHASSAction("light.turn_on", { entity_id: [entityId] }, {
+                            //Scale the scene brightness by the overall brightness, lights without a brightness count as 100%
+                            brightness: Math.max(1, Math.min(255, Math.round((typeof light.brightness == "number" ? light.brightness : 255) * (scene.brightnessPct / 100.0)))),
+                            transition: transitionSec,
+                            ...(colourAttribute && light[colourAttribute] != undefined ? { [colourAttribute]: light[colourAttribute] } : {})
+                        });
+                    });
+
+                    //Turn off any lights that need to be off
+                    if (turnOff.size > 0) {
+                        connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: [...turnOff] }, {
+                            transition: transitionSec
+                        });
+                    }
+                };
+
+                if (scene.mode != "palette") {
+                    const sceneLightMap = Object.fromEntries(sceneLights);
+                    send(targets.map(entityId => [entityId, sceneLightMap[entityId]?.state == "on" ? sceneLightMap[entityId] : undefined]));
+                    return;
+                }
+
+                const palette = sceneLights.filter(([, light]) => light.state == "on");
+                if (palette.length == 0) { self.error(`Scene ${scene.sceneName} has no lights that are on to use as a palette`); lastSentScene = ""; return; }
+
+                connectionsConfigNode.getHASSEntityModels([...targets, ...palette.map(([entityId]) => entityId)], (models) => {
+                    //The lights may have been turned off or another scene picked while we were waiting
+                    if (lastSentScene != scene.friendlyName) { return; }
 
                     //Use every colour once before repeating any, so the lights aren't all the same by chance
-                    let pool: any[] = [];
-                    targets.forEach(entityId => {
-                        if (pool.length == 0) { pool = [...palette]; }
-                        assignments.push([entityId, pool.splice(Math.floor(Math.random() * pool.length), 1)[0]]);
-                    });
-                }
-                else {
-                    const sceneLightMap = Object.fromEntries(sceneLights);
-                    targets.forEach(entityId => assignments.push([entityId, sceneLightMap[entityId]?.state == "on" ? sceneLightMap[entityId] : undefined]));
-                }
+                    //Each model has its own pool, lights with no matching model use the whole palette ("")
+                    const pools: Record<string, any[]> = {};
+                    send(targets.map(entityId => {
+                        let model = models[entityId] || "";
+                        let colours = palette.filter(([paletteId]) => models[paletteId] == model);
+                        if (colours.length == 0) { model = ""; colours = palette; }
 
-                //Only copy the colour attribute for the colour mode the scene light was in
-                const colourModes: Record<string, string> = { color_temp: "color_temp_kelvin", hs: "hs_color", rgb: "rgb_color", xy: "xy_color", rgbw: "rgbw_color", rgbww: "rgbww_color" };
-                assignments.forEach(([entityId, light]) => {
-                    if (!light) { turnOff.add(entityId); return; }
-
-                    const colourAttribute = colourModes[light.color_mode] || Object.values(colourModes).find(attribute => light[attribute] != undefined);
-                    connectionsConfigNode.sendHASSAction("light.turn_on", { entity_id: [entityId] }, {
-                        //Scale the scene brightness by the overall brightness, lights without a brightness count as 100%
-                        brightness: Math.max(1, Math.min(255, Math.round((typeof light.brightness == "number" ? light.brightness : 255) * (scene.brightnessPct / 100.0)))),
-                        transition: transitionSec,
-                        ...(colourAttribute && light[colourAttribute] != undefined ? { [colourAttribute]: light[colourAttribute] } : {})
-                    });
+                        if (!pools[model]?.length) { pools[model] = colours.map(([, light]) => light); }
+                        return [entityId, pools[model].splice(Math.floor(Math.random() * pools[model].length), 1)[0]];
+                    }));
                 });
-
-                //Turn off any lights that need to be off
-                if (turnOff.size > 0) {
-                    connectionsConfigNode.sendHASSAction("light.turn_off", { entity_id: [...turnOff] }, {
-                        transition: transitionSec
-                    });
-                }
             });
         }
 

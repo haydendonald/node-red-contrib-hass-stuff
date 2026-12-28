@@ -105,6 +105,45 @@ export = function ConnectionsConfigNode(RED: NodeRED.NodeAPI) {
             });
         }
 
+        self.getHASSEntityModels = function (entityIds: string[], callback: (models: Record<string, string>) => void) {
+            let entities: any[] | undefined;
+            let devices: any[] | undefined;
+            let done = false;
+
+            const finish = () => {
+                if (done) { return; }
+                done = true;
+                clearTimeout(timeout);
+
+                const models: Record<string, string> = {};
+                entityIds.forEach(entityId => {
+                    const deviceId = entities?.find(entity => entity.entity_id == entityId)?.device_id;
+                    const device = devices?.find(device => device.id == deviceId);
+                    //Prefer the model id, the model can be a general name shared by different versions
+                    const model = (device?.model_id || device?.model)?.trim().toLowerCase();
+                    if (model) { models[entityId] = model; }
+                });
+                callback(models);
+            };
+
+            //Don't hold up the lights if HASS never responds
+            const timeout = setTimeout(() => {
+                self.warn("Timed out reading the light models from Home Assistant");
+                finish();
+            }, 3000);
+
+            const list = (type: string, store: (results: any[]) => void) => {
+                self.sendHASSAPI("websocket", "get", "", (response) => {
+                    const results = (response as any)?.payload;
+                    if (!Array.isArray(results)) { self.warn(`Unexpected response from ${type}, lights will be given random colours`); }
+                    store(Array.isArray(results) ? results : []);
+                    if (entities && devices) { finish(); }
+                }, undefined, { type });
+            };
+            list("config/entity_registry/list", results => entities = results);
+            list("config/device_registry/list", results => devices = results);
+        }
+
         self.getHASSEntities = function (rules: [
             {
                 condition?: string,
